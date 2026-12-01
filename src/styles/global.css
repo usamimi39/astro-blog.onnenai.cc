@@ -183,7 +183,155 @@ hr {
 .embed--misskey iframe {
 	border-radius: 12px;
 }
-/* Twitter widget.js が iframe に margin: auto を注入するため !important で上書き */
-.embed--tweet iframe {
-	margin-left: 0 !important;
+/* ---- ツイート（rehype-embed がビルド時に静的描画。tweet-render.mjs） ---- */
+.tweet {
+	max-width: 550px;
+	margin: 0;
+	padding: 0.9em 1.1em;
+	border: 1px solid rgb(var(--gray-light));
+	border-radius: 12px;
+	background: #fff;
+	font-size: 0.9em;
+	line-height: 1.6;
+	color: rgb(var(--gray));
+}
+.tweet a {
+	text-decoration: none;
+}
+.tweet a:hover {
+	text-decoration: underline;
+}
+.prose .tweet p {
+	margin: 0 0 0.6em;
+}
+.tweet__header {
+	display: flex;
+	align-items: center;
+	gap: 0.6em;
+	margin-bottom: 0.6em;
+}
+.tweet__avatar {
+	flex-shrink: 0;
+	line-height: 0;
+}
+.tweet__avatar img {
+	border-radius: 50%;
+}
+.tweet__avatar img.is-square {
+	border-radius: 4px;
+}
+.tweet__author {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	line-height: 1.3;
+}
+.tweet__author:hover {
+	text-decoration: none !important;
+}
+.tweet__name {
+	color: rgb(var(--black));
+	font-weight: var(--font-weight-heading);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.tweet__author:hover .tweet__name {
+	text-decoration: underline;
+}
+.tweet__handle {
+	font-size: 0.9em;
+	color: rgb(var(--gray));
+}
+.tweet__logo {
+	margin-left: auto;
+	align-self: flex-start;
+	color: rgb(var(--black));
+	line-height: 0;
+}
+.tweet__reply {
+	font-size: 0.9em;
+}
+.tweet__text {
+	color: rgb(var(--gray-dark));
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.tweet__more {
+	display: inline-block;
+	margin-bottom: 0.6em;
+}
+.tweet__media {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 2px;
+	margin-bottom: 0.6em;
+	border: 1px solid rgb(var(--gray-light));
+	border-radius: 12px;
+	overflow: hidden;
+	aspect-ratio: 16 / 9;
+}
+.tweet__media-item {
+	display: block;
+	min-height: 0;
+	background: rgb(var(--gray-light));
+}
+.tweet__media-item img,
+.tweet__media-item video {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	border-radius: 0;
+}
+/* 1 枚: 元の比率で表示（縦長すぎる場合は切り詰める） */
+.tweet__media--1 {
+	grid-template-columns: 1fr;
+	aspect-ratio: auto;
+}
+.tweet__media--1 img,
+.tweet__media--1 video {
+	height: auto;
+	max-height: 510px;
+}
+/* 3 枚: 左に大きく 1 枚、右に 2 枚 */
+.tweet__media--3 {
+	grid-template-rows: 1fr 1fr;
+}
+.tweet__media--3 > :first-child {
+	grid-row: span 2;
+}
+.tweet__media--4 {
+	grid-template-rows: 1fr 1fr;
+}
+.tweet__sensitive summary {
+	margin-bottom: 0.6em;
+	cursor: pointer;
+}
+.tweet__quote {
+	margin-bottom: 0.6em;
+	padding: 0.7em 0.9em;
+	border: 1px solid rgb(var(--gray-light));
+	border-radius: 12px;
+}
+.tweet__quote .tweet__header {
+	margin-bottom: 0.3em;
+}
+.tweet__quote .tweet__author {
+	flex-direction: row;
+	gap: 0.4em;
+}
+.tweet__quote .tweet__media {
+	margin-bottom: 0;
+}
+.tweet__footer {
+	font-size: 0.85em;
+}
+.tweet__footer a {
+	color: rgb(var(--gray));
+}
+/* syndication API で取得できなかった場合の oEmbed / リンクのみの表示 */
+.tweet--fallback p {
+	color: rgb(var(--gray-dark));
+	overflow-wrap: anywhere;
 }

@@ -17,6 +17,11 @@ export type Ogp = {
 
 const cache = new Map<string, Promise<Ogp>>();
 
+/** 接続〜本文読み込みまで含めたタイムアウト */
+const TIMEOUT_MS = 8000;
+/** <head> に必要な情報が収まるため、これ以上は読まない */
+const MAX_HTML_LENGTH = 500_000;
+
 /** 対象 URL の OGP を取得する（ビルド時メモ化付き） */
 export function fetchOgp(url: string): Promise<Ogp> {
 	let p = cache.get(url);
@@ -39,22 +44,23 @@ async function load(rawUrl: string): Promise<Ogp> {
 	};
 
 	try {
-		const ac = new AbortController();
-		const timer = setTimeout(() => ac.abort(), 8000);
 		const res = await fetch(rawUrl, {
 			headers: {
 				// bot 判定で 403 を返すサイトがあるため UA を明示する。
 				'user-agent': 'Mozilla/5.0 (compatible; blog-linkcard/1.0; +https://onnenai.cc)',
 				accept: 'text/html,application/xhtml+xml',
 			},
-			signal: ac.signal,
+			// fetch に渡した signal は本文の読み込み中も有効なので、遅いレスポンスも打ち切れる
+			signal: AbortSignal.timeout(TIMEOUT_MS),
 			redirect: 'follow',
-		}).finally(() => clearTimeout(timer));
+		});
 
-		if (!res.ok) return fallback;
+		if (!res.ok) {
+			await res.body?.cancel();
+			return fallback;
+		}
 
-		// <head> に必要な情報が収まるため、巨大ページの全読み込みは避ける。
-		const html = (await res.text()).slice(0, 500_000);
+		const html = await readHead(res);
 
 		const meta = (key: string): string | undefined => {
 			// property / name のどちらでも、content が前後どちらの順でも拾う。
@@ -93,6 +99,31 @@ async function load(rawUrl: string): Promise<Ogp> {
 	} catch {
 		return fallback;
 	}
+}
+
+/**
+ * レスポンス本文を </head> が現れるか上限に達するまで読み、残りは破棄する。
+ * 巨大なページでも全体をダウンロードせずに済む。
+ */
+async function readHead(res: Response): Promise<string> {
+	if (!res.body) return (await res.text()).slice(0, MAX_HTML_LENGTH);
+
+	const reader = res.body.getReader();
+	const decoder = new TextDecoder();
+	let html = '';
+	try {
+		while (html.length < MAX_HTML_LENGTH) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			// </head> がチャンク境界をまたいでも見つかるよう、直前の末尾から検索する
+			const from = Math.max(0, html.length - 7);
+			html += decoder.decode(value, { stream: true });
+			if (/<\/head>/i.test(html.slice(from))) break;
+		}
+	} finally {
+		reader.cancel().catch(() => {});
+	}
+	return html.slice(0, MAX_HTML_LENGTH);
 }
 
 function httpOnly(u?: string): string | undefined {
