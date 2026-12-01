@@ -1,5 +1,7 @@
 // @ts-check
 import { h } from 'hastscript';
+import { fetchOembedContent, fetchTweet } from './tweet-fetch.mjs';
+import { renderTweet } from './tweet-render.mjs';
 
 /**
  * 埋め込み対応プロバイダーの定義。
@@ -7,11 +9,12 @@ import { h } from 'hastscript';
  * 各プロバイダーは以下を持つ:
  *  - name:  識別用の名前
  *  - match: (url: URL) => データ or null   URL を解析しマッチすればデータを返す
- *  - render: (data, ctx) => hast ノード     埋め込み用の hast 要素を返す
+ *  - render: (data, ctx) => hast ノード（または Promise）  埋め込み用の hast 要素を返す
  *
- * `ctx.scripts` は Set で、外部スクリプトを一度だけ読み込むための重複排除に使う。
- * render 内で `ctx.scripts.add(src)` するとドキュメント末尾に <script src> が
- * 1 本だけ追加される。
+ * `ctx.scripts` は Map（src => 属性）で、外部スクリプトを一度だけ読み込むための
+ * 重複排除に使う。render 内で `ctx.scripts.set(src, attrs)` するとドキュメント
+ * 末尾に <script src> が 1 本だけ追加される。
+ * `ctx.ids` はページ内で一意にすべき ID を払い出すための Set（uniqueId を参照）。
  */
 
 /**
@@ -44,6 +47,17 @@ function responsiveIframe(src, { title, allow } = {}) {
 			referrerpolicy: 'strict-origin-when-cross-origin',
 		}),
 	]);
+}
+
+/**
+ * ビルド出力を決定的に保つため、乱数ではなく元の ID からページ内で一意な ID を作る。
+ * 同じ ID が 2 回目以降に現れたら連番を付ける。
+ */
+function uniqueId(base, ctx) {
+	let id = base;
+	for (let n = 2; ctx.ids.has(id); n++) id = `${base}_${n}`;
+	ctx.ids.add(id);
+	return id;
 }
 
 /** @type {Array<{name: string, match: (url: URL) => any, render: (data: any, ctx: any) => any}>} */
@@ -136,15 +150,17 @@ export const providers = [
 			if (!m) return null;
 			return { user: m[1], id: m[2] };
 		},
-		render({ user, id }, ctx) {
-			ctx.scripts.set('https://platform.twitter.com/widgets.js', {
-				src: 'https://platform.twitter.com/widgets.js',
-				async: true,
-			});
+		// 公式ウィジェット（widgets.js）は 1 件ごとに重い iframe を作るため使わず、
+		// ビルド時に取得したデータから静的な HTML を描画する（クライアント JS ゼロ）。
+		// syndication API → oEmbed → 素のリンク の順にフォールバックする。
+		async render({ user, id }) {
+			const tweet = await fetchTweet(id);
+			if (tweet) return h('div', { class: 'embed embed--tweet' }, [renderTweet(tweet)]);
+
+			const url = `https://twitter.com/${user}/status/${id}`;
+			const content = await fetchOembedContent(url);
 			return h('div', { class: 'embed embed--tweet' }, [
-				h('blockquote', { class: 'twitter-tweet', 'data-dnt': 'true' }, [
-					h('a', { href: `https://twitter.com/${user}/status/${id}` }, `https://twitter.com/${user}/status/${id}`),
-				]),
+				h('blockquote', { class: 'tweet tweet--fallback', cite: url }, content ?? [h('a', { href: url }, url)]),
 			]);
 		},
 	},
@@ -165,7 +181,7 @@ export const providers = [
 				src: `https://${host}/embed.js`,
 				defer: true,
 			});
-			const embedId = `v1_${Math.random().toString(36).slice(2, 12)}`;
+			const embedId = uniqueId(`v1_${id}`, ctx);
 			return h('div', { class: 'embed embed--misskey' }, [
 				h('iframe', {
 					src: `https://${host}/embed/notes/${id}`,
